@@ -1,0 +1,8 @@
+Screen Shake (free)
+Credits and origin of the content
+
+The script, the icon and the demo are original work by Dimension Almios,
+released under the MIT licence (LICENSE.txt).
+
+No third-party assets are included. The pictures in demo/assets were rendered
+procedurally by our own tools.
