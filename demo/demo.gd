@@ -25,12 +25,17 @@ const MOVES := [
 var cam: Camera2D
 var shaker: ScreenShake
 var golem: Sprite2D
+var _knight: Sprite2D
+var _bg: Sprite2D
+var _t := 0.0
 var _help: Label
 var _caption: Label
 var _call: Label
 var _auto := false
 var _auto_i := 0
 var _auto_t := 0.0
+var _fx: _Fx            # what causes each shake: sparks, dust, a blast
+var _hop := {}           # sprite -> [start time, height, from above]
 
 
 func _ready() -> void:
@@ -40,9 +45,13 @@ func _ready() -> void:
 	# the backdrop is larger than the screen, so shaking never shows its edge
 	bg.position = Vector2(W - bg.texture.get_width(), H - bg.texture.get_height()) * 0.5
 	add_child(bg)
-	_sprite("res://demo/assets/knight.png", Vector2(470, 700))
+	_bg = bg
+	_knight = _sprite("res://demo/assets/knight.png", Vector2(470, 700))
 	golem = _sprite("res://demo/assets/golem.png", Vector2(830, 700))
 	golem.flip_h = true
+
+	_fx = _Fx.new()
+	add_child(_fx)
 
 	cam = Camera2D.new()
 	cam.position = Vector2(W, H) * 0.5
@@ -66,6 +75,20 @@ func _ready() -> void:
 	_call = _label(ui, Vector2(0, 168), 26, Color(1.0, 0.82, 0.45))
 	_call.size = Vector2(W, 40)
 	_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# a wide window shows more of the scene instead of black bars
+	get_viewport().size_changed.connect(_layout)
+	_layout.call_deferred()
+
+
+# the camera stays on the middle of the scene; the backdrop grows to cover a wider window
+# (with room left for the shake) and the captions stay centred on it
+func _layout() -> void:
+	var w := get_viewport_rect().size.x
+	var k := maxf((w + 160.0) / float(_bg.texture.get_width()), 1.0)
+	_bg.scale = Vector2(k, k)
+	_bg.position = Vector2(W * 0.5, H * 0.5) - _bg.texture.get_size() * k * 0.5
+	for l in [_caption, _call]:
+		l.size.x = w
 
 
 func _sprite(path: String, feet: Vector2) -> Sprite2D:
@@ -75,6 +98,15 @@ func _sprite(path: String, feet: Vector2) -> Sprite2D:
 	s.scale = Vector2(0.7, 0.7)
 	# the feet are 56 texture pixels above the bottom of the picture
 	s.position = feet - Vector2(s.texture.get_width() * 0.5, s.texture.get_height() - 56.0) * s.scale
+	# a soft contact shadow under the feet
+	var sh := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in 32:
+		var a := TAU * i / 32.0
+		pts.append(feet + Vector2(cos(a) * 95.0, sin(a) * 16.0))
+	sh.polygon = pts
+	sh.color = Color(0, 0, 0, 0.28)
+	add_child(sh)
 	add_child(s)
 	return s
 
@@ -95,19 +127,39 @@ func play(i: int) -> void:
 	var m: Array = MOVES[i]
 	_caption.text = m[1].to_upper()
 	_call.text = "$Camera2D/ScreenShake." + m[2]
+	# the event on screen that the shake answers
+	var meet := Vector2(650, 500)
+	match i:
+		0, 1, 4:
+			_fx.add("sparks", meet + Vector2(0, -20 if i == 0 else 10), 1.0 if i == 1 else 0.6)
+		2:
+			_fx.add("dust", Vector2(830, 700), 1.0)
+			_fx.add("dust", Vector2(470, 700), 0.7)
+		3, 6:
+			_hop[golem] = [_t, 90.0 if i == 3 else 40.0, false]
+		5:
+			_fx.add("swirl", meet, 1.0)
+		7:
+			_fx.add("lines", meet, 1.0)
+			_fx.add("sparks", meet, 1.2)
+		8:
+			_fx.add("pebbles", Vector2(640, 0), 1.0)
+		9:
+			_fx.add("haze", meet, 1.0)
+		10:
+			_fx.add("blast", Vector2(650, 640), 1.0)
+		11:
+			_hop[_knight] = [_t, 420.0, true]
 	match i:
 		0: shaker.shake(0.3)
 		1: shaker.shake(0.7)
 		2: shaker.shake_horizontal(0.6)
-		3: shaker.shake_vertical(0.6)
 		4: shaker.shake_along(0.6, Vector2.RIGHT)
 		5: shaker.shake_rotation(0.7)
-		6: shaker.kick(Vector2.DOWN, 0.7)
 		7: shaker.zoom_punch(0.6)
 		8: shaker.rumble(0.45, 1.5)
 		9: shaker.sway(0.8, 2.5)
 		10: shaker.preset("explosion")
-		11: shaker.preset("landing")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -125,6 +177,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	# both characters breathe, out of step, from their feet
+	_t += delta
+	for e in [[_knight, 0.0], [golem, 1.7]]:
+		var s: Sprite2D = e[0]
+		var b := sin(_t * 2.0 + e[1]) * 0.012
+		var base := s.get_meta("base", s.position) as Vector2
+		s.set_meta("base", base)
+		s.scale = Vector2(0.7 - b * 0.5, 0.7 + b)
+		s.position = base + Vector2(s.texture.get_width() * b * 0.25, -(s.texture.get_height() - 56.0) * b)
+		s.position.y -= _hop_height(s)
 	if not _auto:
 		return
 	_auto_t -= delta
@@ -132,3 +194,127 @@ func _process(delta: float) -> void:
 		play(_auto_i)
 		_auto_i = (_auto_i + 1) % MOVES.size()
 		_auto_t = 1.4
+
+
+# a jump (up and down, recoil) or a fall from above (landing); the shake starts when the
+# feet touch the ground, with a ring of dust
+func _hop_height(s: Sprite2D) -> float:
+	if not _hop.has(s):
+		return 0.0
+	var h: Array = _hop[s]
+	var k: float = (_t - h[0]) / 0.42
+	var feet := Vector2(470.0 if s == _knight else 830.0, 700.0)
+	if k >= 1.0:
+		_hop.erase(s)
+		_fx.add("dust", feet, 1.2 if h[2] else 0.9)
+		if s == _knight:
+			shaker.preset("landing")
+		elif h[1] > 60.0:
+			shaker.shake_vertical(0.6)
+		else:
+			shaker.kick(Vector2.DOWN, 0.7)
+		return 0.0
+	if h[2]:
+		return h[1] * (1.0 - k * k)
+	return h[1] * sin(k * PI)
+
+
+class _Fx extends Node2D:
+	# short procedural events, each [kind, position, strength, age]
+	var _list: Array = []
+	var _rng := RandomNumberGenerator.new()
+	var _soft: Texture2D
+	func _init() -> void:
+		# a round puff with a soft edge, for fire, smoke and dust
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
+				var a := clampf(1.0 - d, 0.0, 1.0)
+				img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a)))
+		_soft = ImageTexture.create_from_image(img)
+	func _puff(c: Vector2, r: float, col: Color) -> void:
+		draw_texture_rect(_soft, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
+	func add(kind: String, at: Vector2, strength: float) -> void:
+		_list.append([kind, at, strength, 0.0, randi()])
+	func _process(d: float) -> void:
+		for e in _list:
+			e[3] += d
+		_list = _list.filter(func(e): return e[3] < 1.6)
+		queue_redraw()
+	func _draw() -> void:
+		for e in _list:
+			var at: Vector2 = e[1]
+			var k: float = e[2]
+			var t: float = e[3]
+			_rng.seed = e[4]   # the same random layout every frame of one event
+			match e[0]:
+				"sparks":
+					# white-hot streaks flying out from the blow, cooling to orange
+					if t < 0.35:
+						var a := 1.0 - t / 0.35
+						_puff(at, 90.0 * k * a, Color(1, 0.95, 0.8, 0.9 * a))
+						for i in int(20 * k):
+							var dir := Vector2.RIGHT.rotated(_rng.randf() * TAU)
+							var r0 := 14.0 + t * 700.0 * _rng.randf_range(0.6, 1.0) * k
+							draw_line(at + dir * r0, at + dir * (r0 + 34.0 * a), Color(1, 0.85 - t, 0.45 - t, a), 4.0)
+				"dust":
+					# a low ring of dust that spreads along the ground and thins out
+					var a := clampf(1.0 - t / 1.1, 0.0, 1.0)
+					for i in 14:
+						var side := -1.0 if i % 2 == 0 else 1.0
+						var x := side * (30.0 + t * 260.0 * _rng.randf_range(0.5, 1.0)) * k
+						var y := -t * 60.0 * _rng.randf_range(0.2, 1.0)
+						_puff(at + Vector2(x, y), (28.0 + t * 70.0) * _rng.randf_range(0.6, 1.0) * k, Color(0.62, 0.56, 0.46, 0.8 * a))
+				"swirl":
+					var a := clampf(1.0 - t / 0.9, 0.0, 1.0)
+					for i in 3:
+						draw_arc(at, 60.0 + i * 40.0 + t * 80.0, t * 9.0 + i, t * 9.0 + i + 2.2, 24, Color(0.8, 0.9, 1.0, 0.5 * a), 3.0, true)
+				"lines":
+					# speed lines around the blow, like a manga impact frame
+					var a := clampf(1.0 - t / 0.7, 0.0, 1.0)
+					for i in 28:
+						var dir := Vector2.RIGHT.rotated(i * TAU / 28.0 + _rng.randf() * 0.1)
+						draw_line(at + dir * 160.0, at + dir * 900.0, Color(1, 1, 1, 0.45 * a), _rng.randf_range(2.0, 6.0))
+				"pebbles":
+					# stones and grit falling from above for the length of the rumble
+					for i in 45:
+						var x := _rng.randf_range(80.0, 1200.0)
+						var t0 := _rng.randf() * 1.1
+						var tt := t - t0
+						if tt > 0.0:
+							var y := tt * tt * 900.0
+							if y < 700.0:
+								draw_circle(Vector2(x, y), _rng.randf_range(4.0, 9.0), Color(0.42, 0.37, 0.33))
+				"haze":
+					# a green sickly haze drifting over the scene
+					var a := sin(clampf(t / 1.6, 0.0, 1.0) * PI)
+					for i in 10:
+						var p := Vector2(_rng.randf_range(150, 1130), _rng.randf_range(250, 650))
+						p.x += sin(t * 2.0 + i) * 40.0
+						_puff(p, _rng.randf_range(90, 170), Color(0.45, 0.75, 0.3, 0.2 * a))
+				"blast":
+					# a flash, a fireball that rises into smoke, and flying debris
+					var flash := clampf(1.0 - t / 0.15, 0.0, 1.0)
+					_puff(at, 420.0, Color(1, 0.95, 0.8, 0.8 * flash))
+					var fire := clampf(1.0 - t / 0.6, 0.0, 1.0)
+					var smoke := clampf(1.0 - absf(t - 0.7) / 0.9, 0.0, 1.0)
+					# smoke: soft puffs, darker below, lit on top, rising and growing
+					for i in 16:
+						var o := Vector2(_rng.randf_range(-130, 130), _rng.randf_range(-150, -10) - t * 130.0)
+						var r := (60.0 + t * 90.0) * _rng.randf_range(0.7, 1.2)
+						var g := _rng.randf_range(0.3, 0.42)
+						_puff(at + o, r, Color(g * 0.8, g * 0.78, g * 0.76, 0.55 * smoke))
+						_puff(at + o + Vector2(-r * 0.15, -r * 0.25), r * 0.6, Color(g * 1.6, g * 1.55, g * 1.5, 0.3 * smoke))
+					# the fireball: red outside, orange, a yellow-white core, shrinking as it rises
+					for i in 9:
+						var o := Vector2(_rng.randf_range(-70, 70), _rng.randf_range(-60, 10) - t * 90.0)
+						var r := (100.0 + t * 90.0) * _rng.randf_range(0.7, 1.1) * (0.4 + 0.6 * fire)
+						_puff(at + o, r, Color(0.9, 0.3, 0.08, 0.7 * fire))
+						_puff(at + o, r * 0.65, Color(1.0, 0.6, 0.18, 0.85 * fire))
+						_puff(at + o + Vector2(0, r * 0.1), r * 0.35, Color(1.0, 0.95, 0.7, fire))
+					for i in 12:
+						var v := Vector2(_rng.randf_range(-520, 520), _rng.randf_range(-700, -300))
+						var p := at + v * t + Vector2(0, 900.0 * t * t)
+						if p.y < 720.0:
+							draw_rect(Rect2(p, Vector2(6, 5)), Color(0.32, 0.26, 0.2))
