@@ -31,7 +31,9 @@ var _t := 0.0
 var _help: Label
 var _caption: Label
 var _call: Label
-var _auto := false
+var _auto := true        # the tour plays on its own until a key is pressed
+var _idle := 0.0
+var _cap_t := -10.0      # when the caption was set: it fades out after a while
 var _auto_i := 0
 var _auto_t := 0.0
 var _fx: _Fx            # what causes each shake: sparks, dust, a blast
@@ -126,6 +128,7 @@ func _label(parent: Node, pos: Vector2, size: int, col: Color) -> Label:
 func play(i: int) -> void:
 	var m: Array = MOVES[i]
 	_caption.text = m[1].to_upper()
+	_cap_t = _t
 	_call.text = "$Camera2D/ScreenShake." + m[2]
 	# the event on screen that the shake answers
 	var meet := Vector2(650, 500)
@@ -164,6 +167,7 @@ func play(i: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		_idle = 0.0
 		var key: int = event.physical_keycode if event.physical_keycode >= KEY_0 and event.physical_keycode <= KEY_9 else event.keycode  # digits by their place on the keyboard (on AZERTY they are typed with Shift), letters by their label
 		if key == KEY_P:
 			_auto = not _auto
@@ -187,6 +191,13 @@ func _process(delta: float) -> void:
 		s.scale = Vector2(0.7 - b * 0.5, 0.7 + b)
 		s.position = base + Vector2(s.texture.get_width() * b * 0.25, -(s.texture.get_height() - 56.0) * b)
 		s.position.y -= _hop_height(s)
+	# the caption stays 2.5 s, then fades
+	_caption.modulate.a = clampf(1.0 - (_t - _cap_t - 2.5) / 0.5, 0.0, 1.0)
+	# the tour comes back after 8 s without a key
+	_idle += delta
+	if not _auto and _idle > 8.0:
+		_auto = true
+		_auto_t = 0.0
 	if not _auto:
 		return
 	_auto_t -= delta
