@@ -26,6 +26,8 @@ var cam: Camera2D
 var shaker: ScreenShake
 var golem: Sprite2D
 var _knight: Sprite2D
+var _lunge_t := -10.0      # when the last sword blow started
+var _lunge_power := 0.0
 var _bg: Sprite2D
 var _t := 0.0
 var _help: Label
@@ -75,8 +77,15 @@ func _ready() -> void:
 	_caption.size = Vector2(W, 56)
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_call = _label(ui, Vector2(0, 168), 26, Color(1.0, 0.82, 0.45))
-	_call.size = Vector2(W, 40)
-	_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# the code line on a translucent pill: thin yellow text on the bright sky was hard to read
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(0.04, 0.05, 0.1, 0.6)
+	pill.set_corner_radius_all(10)
+	pill.content_margin_left = 14
+	pill.content_margin_right = 14
+	pill.content_margin_top = 2
+	pill.content_margin_bottom = 4
+	_call.add_theme_stylebox_override("normal", pill)
 	# a wide window shows more of the scene instead of black bars
 	get_viewport().size_changed.connect(_layout)
 	_layout.call_deferred()
@@ -89,8 +98,15 @@ func _layout() -> void:
 	var k := maxf((w + 160.0) / float(_bg.texture.get_width()), 1.0)
 	_bg.scale = Vector2(k, k)
 	_bg.position = Vector2(W * 0.5, H * 0.5) - _bg.texture.get_size() * k * 0.5
-	for l in [_caption, _call]:
-		l.size.x = w
+	_caption.size.x = w
+	_place_call()
+
+
+# the code line fits its text (its pill too), centred in the window
+func _place_call() -> void:
+	_call.size = Vector2.ZERO
+	_call.reset_size()
+	_call.position.x = (get_viewport_rect().size.x - _call.size.x) * 0.5
 
 
 func _sprite(path: String, feet: Vector2) -> Sprite2D:
@@ -130,11 +146,16 @@ func play(i: int) -> void:
 	_caption.text = m[1].to_upper()
 	_cap_t = _t
 	_call.text = "$Camera2D/ScreenShake." + m[2]
+	_place_call()
 	# the event on screen that the shake answers
 	var meet := Vector2(650, 500)
 	match i:
 		0, 1, 4:
-			_fx.add("sparks", meet + Vector2(0, -20 if i == 0 else 10), 1.0 if i == 1 else 0.6)
+			# a sword blow: the knight lunges, the sparks fly where the blade meets the golem,
+			# and the golem gives a little (the shake follows on the same frame)
+			_lunge_t = _t
+			_lunge_power = 1.0 if i == 1 else 0.6
+			_fx.add("sparks", Vector2(740, 470 + (-20 if i == 0 else 10)), 1.0 if i == 1 else 0.6)
 		2:
 			_fx.add("dust", Vector2(830, 700), 1.0)
 			_fx.add("dust", Vector2(470, 700), 0.7)
@@ -191,6 +212,12 @@ func _process(delta: float) -> void:
 		s.scale = Vector2(0.7 - b * 0.5, 0.7 + b)
 		s.position = base + Vector2(s.texture.get_width() * b * 0.25, -(s.texture.get_height() - 56.0) * b)
 		s.position.y -= _hop_height(s)
+	# the blow: the knight steps in and back over 0.35 s, the golem is pushed back a little
+	var lk := clampf((_t - _lunge_t) / 0.35, 0.0, 1.0)
+	var push := sin(lk * PI) * _lunge_power
+	_knight.position.x += 120.0 * push
+	_knight.rotation = 0.12 * push
+	golem.position.x += 18.0 * sin(clampf((_t - _lunge_t) / 0.3, 0.0, 1.0) * PI) * _lunge_power
 	# the caption stays 2.5 s, then fades
 	_caption.modulate.a = clampf(1.0 - (_t - _cap_t - 2.5) / 0.5, 0.0, 1.0)
 	# the tour comes back after 8 s without a key

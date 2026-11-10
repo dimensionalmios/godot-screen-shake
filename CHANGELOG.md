@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-11-10 (demo)
+- Demo: the hits (1, 2, 5) come from the knight's sword: he lunges, the sparks fly on the golem and the golem gives a little.
+
+## 2026-11-09
+- Demo: the code line under each shake's name sits on a translucent pill, readable over the bright sky.
+
 ## 2026-11-07
 - Demo: the tour of every shake starts on its own and comes back after 8 s without a key; the caption fades out after 2.5 s.
 
