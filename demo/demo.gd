@@ -67,7 +67,7 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	# the keys on two lines, half of the moves on each
-	var lines := ["SCREEN SHAKE  ", "P: play them all  "]
+	var lines := ["SCREEN SHAKE  ", "P: play them all   click: a hit  "]
 	for i in MOVES.size():
 		lines[0 if i < 6 else 1] += "  %s %s" % [OS.get_keycode_string(MOVES[i][0]), MOVES[i][1]]
 	_help = _label(ui, Vector2(24, 14), 18, Color(1, 1, 1, 0.92))
@@ -97,7 +97,8 @@ func _layout() -> void:
 	var w := get_viewport_rect().size.x
 	var k := maxf((w + 160.0) / float(_bg.texture.get_width()), 1.0)
 	_bg.scale = Vector2(k, k)
-	_bg.position = Vector2(W * 0.5, H * 0.5) - _bg.texture.get_size() * k * 0.5
+	# it grows downwards from a fixed top, so the sun near the top stays whole in a wide window
+	_bg.position = Vector2(W * 0.5 - _bg.texture.get_width() * k * 0.5, (H - _bg.texture.get_height()) * 0.5)
 	_caption.size.x = w
 	_place_call()
 
@@ -187,6 +188,20 @@ func play(i: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# a click is a blow where the pointer is: sparks there, and the shake goes the way the
+	# blow travels, from the knight towards the point
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_idle = 0.0
+		_auto = false
+		var at := get_global_mouse_position()
+		_fx.add("sparks", at, 0.8)
+		var dir := at - (_knight.position + Vector2(0, -120))
+		shaker.shake_along(0.5, dir.normalized() if dir.length() > 1.0 else Vector2.RIGHT)
+		_caption.text = "CLICK HIT"
+		_cap_t = _t
+		_call.text = "$Camera2D/ScreenShake.shake_along(0.5, direction)"
+		_place_call()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		_idle = 0.0
 		var key: int = event.physical_keycode if event.physical_keycode >= KEY_0 and event.physical_keycode <= KEY_9 else event.keycode  # digits by their place on the keyboard (on AZERTY they are typed with Shift), letters by their label
@@ -271,6 +286,27 @@ class _Fx extends Node2D:
 				var a := clampf(1.0 - d, 0.0, 1.0)
 				img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a)))
 		_soft = ImageTexture.create_from_image(img)
+		# the light of a blast, added on top of the scene so the knight, the golem and the grass
+		# near it light up warm, fading smoothly with distance
+		_glow = Node2D.new()
+		var add_mat := CanvasItemMaterial.new()
+		add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_glow.material = add_mat
+		_glow.draw.connect(_draw_glow)
+		add_child(_glow)
+	var _glow: Node2D
+	func _draw_glow() -> void:
+		for e in _list:
+			if e[0] != "blast":
+				continue
+			var t: float = e[3]
+			var a := clampf(1.0 - t / 0.5, 0.0, 1.0)
+			a = a * a
+			if a <= 0.0:
+				continue
+			var at: Vector2 = e[1]
+			_glow.draw_texture_rect(_soft, Rect2(at - Vector2(700, 520), Vector2(1400, 1040)), false, Color(0.36, 0.21, 0.08, a))
+			_glow.draw_texture_rect(_soft, Rect2(at - Vector2(300, 260), Vector2(600, 520)), false, Color(0.4, 0.3, 0.16, a))
 	func _puff(c: Vector2, r: float, col: Color) -> void:
 		draw_texture_rect(_soft, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
 	func add(kind: String, at: Vector2, strength: float) -> void:
@@ -280,6 +316,7 @@ class _Fx extends Node2D:
 			e[3] += d
 		_list = _list.filter(func(e): return e[3] < 1.6)
 		queue_redraw()
+		_glow.queue_redraw()
 	func _draw() -> void:
 		for e in _list:
 			var at: Vector2 = e[1]
@@ -310,20 +347,44 @@ class _Fx extends Node2D:
 						draw_arc(at, 60.0 + i * 40.0 + t * 80.0, t * 9.0 + i, t * 9.0 + i + 2.2, 24, Color(0.8, 0.9, 1.0, 0.5 * a), 3.0, true)
 				"lines":
 					# speed lines around the blow, like a manga impact frame
+					# each one a thin wedge: wide at the screen edge, pointed and faded towards the
+					# middle, stopping well before the characters
 					var a := clampf(1.0 - t / 0.7, 0.0, 1.0)
 					for i in 28:
-						var dir := Vector2.RIGHT.rotated(i * TAU / 28.0 + _rng.randf() * 0.1)
-						draw_line(at + dir * 160.0, at + dir * 900.0, Color(1, 1, 1, 0.45 * a), _rng.randf_range(2.0, 6.0))
+						var ang := i * TAU / 28.0 + _rng.randf() * 0.1
+						var dir := Vector2.RIGHT.rotated(ang)
+						var side := dir.orthogonal()
+						var inner := _rng.randf_range(300.0, 400.0) + 60.0 * (1.0 - a)
+						var mid := inner + 140.0
+						var w := _rng.randf_range(4.0, 9.0)
+						var col := Color(1, 1, 1, 0.6 * a)
+						var pts := PackedVector2Array([at + dir * inner, at + dir * mid + side * w * 0.45,
+								at + dir * 1100.0 + side * w, at + dir * 1100.0 - side * w, at + dir * mid - side * w * 0.45])
+						var cols := PackedColorArray([Color(1, 1, 1, 0.0), col, col, col, col])
+						draw_polygon(pts, cols)
 				"pebbles":
-					# stones and grit falling from above for the length of the rumble
-					for i in 45:
+					# the ground trembles: dust rises along it and small stones hop and fall back
+					var ground := 700.0
+					for i in 12:
+						var x := _rng.randf_range(60.0, 1220.0)
+						var t0 := _rng.randf() * 0.9
+						var q := clampf((t - t0) / 0.7, 0.0, 1.0)
+						if q > 0.0 and q < 1.0:
+							_puff(Vector2(x, ground - 10.0 - 30.0 * q), 22.0 + 40.0 * q,
+								Color(0.66, 0.58, 0.46, 0.38 * sin(q * PI)))
+					for i in 26:
 						var x := _rng.randf_range(80.0, 1200.0)
 						var t0 := _rng.randf() * 1.1
+						var v := _rng.randf_range(260.0, 420.0)
+						var r := _rng.randf_range(3.5, 7.0)
+						var drift := _rng.randf() - 0.5
 						var tt := t - t0
-						if tt > 0.0:
-							var y := tt * tt * 900.0
-							if y < 700.0:
-								draw_circle(Vector2(x, y), _rng.randf_range(4.0, 9.0), Color(0.42, 0.37, 0.33))
+						var y := ground - (v * tt - 700.0 * tt * tt)
+						if tt > 0.0 and y < ground:
+							var c := Vector2(x + 40.0 * tt * drift, y)
+							draw_circle(c + Vector2(0.0, 1.0), r + 1.0, Color(0.24, 0.2, 0.17))
+							draw_circle(c, r, Color(0.48, 0.42, 0.36))
+							draw_circle(c - Vector2(r, r) * 0.3, r * 0.45, Color(0.66, 0.6, 0.52))
 				"haze":
 					# a green sickly haze drifting over the scene
 					var a := sin(clampf(t / 1.6, 0.0, 1.0) * PI)
@@ -351,8 +412,26 @@ class _Fx extends Node2D:
 						_puff(at + o, r, Color(0.9, 0.3, 0.08, 0.7 * fire))
 						_puff(at + o, r * 0.65, Color(1.0, 0.6, 0.18, 0.85 * fire))
 						_puff(at + o + Vector2(0, r * 0.1), r * 0.35, Color(1.0, 0.95, 0.7, fire))
+					# small flame tongues licking out of the fireball break its round edge
+					for i in 14:
+						var dir := Vector2.UP.rotated(_rng.randf_range(-1.9, 1.9))
+						var reach := (120.0 + 160.0 * t) * _rng.randf_range(0.6, 1.1)
+						var c := at + Vector2(0, -40.0 - t * 90.0) + dir * reach * (0.5 + 0.5 * fire)
+						_puff(c, 46.0 * fire * _rng.randf_range(0.5, 1.0), Color(1.0, 0.5, 0.12, 0.6 * fire))
+					# debris: chips of rock that tumble, with a short dusty streak behind them
 					for i in 12:
 						var v := Vector2(_rng.randf_range(-520, 520), _rng.randf_range(-700, -300))
 						var p := at + v * t + Vector2(0, 900.0 * t * t)
-						if p.y < 720.0:
-							draw_rect(Rect2(p, Vector2(6, 5)), Color(0.32, 0.26, 0.2))
+						if p.y >= 720.0:
+							continue
+						var vel := v + Vector2(0, 1800.0 * t)
+						var trail := p - vel.normalized() * minf(vel.length() * 0.05, 40.0)
+						draw_line(trail, p, Color(0.45, 0.4, 0.34, 0.45), 3.0, true)
+						var spin := t * _rng.randf_range(8.0, 16.0) * (1.0 if i % 2 == 0 else -1.0)
+						var size := _rng.randf_range(5.0, 10.0)
+						var pts := PackedVector2Array()
+						for j in 4:
+							var ang := spin + j * TAU / 4.0 + _rng.randf_range(-0.4, 0.4)
+							pts.append(p + Vector2.RIGHT.rotated(ang) * size * _rng.randf_range(0.6, 1.0))
+						draw_colored_polygon(pts, Color(0.3, 0.25, 0.2))
+						draw_line(pts[0], pts[1], Color(0.62, 0.55, 0.46), 1.5, true)

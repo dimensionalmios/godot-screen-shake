@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2026-11-21
+- Demo: a click is a blow where the pointer is: sparks there and a shake along the blow, from the knight towards the point (the help line says so; the mouse did nothing before).
+- Demo: in a wide window the sun stays whole (the meadow grows downwards instead of from its middle).
+- Demo: the explosion lights the knight, the golem and the grass around it with a short warm light; flame tongues break the round fireball, and the debris are tumbling rock chips with a dusty streak (small dark squares before).
+- Demo: the zoom punch speed lines are thin wedges from the screen edge that fade out before the middle; they no longer cross the knight and the golem.
+- Demo: the rumble comes from the ground: dust rises along it and small shaded stones hop and fall back (flat grey dots used to rain from the empty sky).
+
 ## 2026-11-10 (demo)
 - Demo: the hits (1, 2, 5) come from the knight's sword: he lunges, the sparks fly on the golem and the golem gives a little.
 
