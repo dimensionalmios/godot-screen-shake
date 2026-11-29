@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-11-29
+- README: a line about the Complete Collection (all 15 paid packs for Godot 4 in one purchase).
+- Demo: the knight is drawn again: shaded plates with a light rim, a gauntlet closed on the sword's grip and his other hand shown.
+
 ## 2026-11-21
 - Demo: a click is a blow where the pointer is: sparks there and a shake along the blow, from the knight towards the point (the help line says so; the mouse did nothing before).
 - Demo: in a wide window the sun stays whole (the meadow grows downwards instead of from its middle).
