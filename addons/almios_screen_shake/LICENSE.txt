@@ -1,4 +1,4 @@
-Screen Shake (free) - MIT License
+MIT License
 
 Copyright (c) 2026 Dimension Almios
 
