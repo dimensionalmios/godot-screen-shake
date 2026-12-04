@@ -90,6 +90,10 @@ https://dimensionalmios.itch.io/almios-game-feel-kit
 
 More free and paid effects for Godot 4: https://dimensionalmios.itch.io
 
+How-to guides (screen shake from scratch, hitstop, squash and stretch, damage numbers,
+dash afterimages, a Verlet rope) and the documentation of every pack:
+https://dimensionalmios.github.io
+
 ## Compatibility
 Godot 4.3 and newer (tested on 4.3 and 4.7). Forward+, Mobile and Compatibility
 renderers, desktop and web.
