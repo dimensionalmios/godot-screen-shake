@@ -88,7 +88,7 @@ hit flash, squash and stretch, sparks, impact frames and damage numbers, all in 
 line (`Juice.hit(enemy, dir, "heavy")`).
 https://dimensionalmios.itch.io/almios-game-feel-kit
 
-All 15 paid Godot 4 packs (Game Feel Kit included) in one download, for 29.99 USD
+All 15 paid Godot 4 packs (Game Feel Kit included) in one purchase, for 29.99 USD
 instead of 113.85 one by one: https://dimensionalmios.itch.io/almios-complete-collection
 
 More free and paid effects for Godot 4: https://dimensionalmios.itch.io
