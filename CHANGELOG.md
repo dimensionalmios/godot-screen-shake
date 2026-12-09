@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-09
+- Repository: a square icon and a preview image in `media/` for the Godot Asset Library.
+- README: the Complete Collection link now gives its price (29.99 USD for the 15 paid packs).
+
 ## 2026-11-29
 - README: a line about the Complete Collection (all 15 paid packs for Godot 4 in one purchase).
 - Demo: the knight is drawn again: shaded plates with a light rim, a gauntlet closed on the sword's grip and his other hand shown.
