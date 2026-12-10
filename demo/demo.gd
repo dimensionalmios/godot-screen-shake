@@ -51,8 +51,8 @@ func _ready() -> void:
 	add_child(bg)
 	_bg = bg
 	_knight = _sprite("res://demo/assets/knight.png", Vector2(470, 700))
+	# the golem picture faces left: right of the knight, it faces him as drawn
 	golem = _sprite("res://demo/assets/golem.png", Vector2(830, 700))
-	golem.flip_h = true
 
 	_fx = _Fx.new()
 	add_child(_fx)

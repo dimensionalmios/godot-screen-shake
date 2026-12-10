@@ -2,6 +2,9 @@
 
 Newest first.
 
+## 2026-12-10
+- Demo: the golem faces the knight. It stands right of the knight and turned its back on him (its picture was mirrored); it is now shown as drawn, facing left.
+
 ## 2026-12-09
 - Repository: a square icon and a preview image in `media/` for the Godot Asset Library.
 - README: the Complete Collection link now gives its price (29.99 USD for the 15 paid packs).
